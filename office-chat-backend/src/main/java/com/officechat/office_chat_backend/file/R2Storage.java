@@ -131,7 +131,7 @@ public class R2Storage {
     }
 
     /** Streams the object when the response is written; Spring cuts out byte ranges itself (audio seeking). */
-    private class R2Resource extends AbstractResource {
+    private class R2Resource extends AbstractResource implements RangedResource {
         private final String key;
         private final long length;
         private final long modified;
@@ -152,6 +152,15 @@ public class R2Storage {
         public InputStream getInputStream() throws IOException {
             try {
                 return client.getObject(b -> b.bucket(bucket).key(key));
+            } catch (S3Exception e) {
+                throw new IOException("Could not read " + key + " from R2", e);
+            }
+        }
+
+        @Override
+        public InputStream openRange(long start, long end) throws IOException {
+            try {
+                return client.getObject(b -> b.bucket(bucket).key(key).range("bytes=" + start + "-" + end));
             } catch (S3Exception e) {
                 throw new IOException("Could not read " + key + " from R2", e);
             }

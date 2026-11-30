@@ -43,7 +43,8 @@ public class FileController {
             @RequestParam(required = false) Long exp,
             @RequestParam(required = false) String sig,
             // dl=1 forces a save dialog; the HTML download attribute is ignored cross-origin.
-            @RequestParam(required = false, defaultValue = "false") boolean dl
+            @RequestParam(required = false, defaultValue = "false") boolean dl,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range
     ) {
         Attachment attachment = fileService.getById(id);
         Resource resource = fileService.download(id, currentUser, exp, sig);
@@ -66,7 +67,44 @@ public class FileController {
                         .filename(attachment.getFileName(), java.nio.charset.StandardCharsets.UTF_8)
                         .build();
 
-        var response = ResponseEntity.ok()
+        // R2 files: answer a single byte range (video seeking) by fetching just that part. Files on disk, and
+        // anything else, go through Spring, which cuts ranges out of the whole file itself.
+        Resource body = resource;
+        org.springframework.http.HttpStatus status = org.springframework.http.HttpStatus.OK;
+        String contentRange = null;
+        long partLength = -1;
+        if (range != null && resource instanceof RangedResource ranged) {
+            long length;
+            try {
+                length = ranged.contentLength();
+            } catch (java.io.IOException e) {
+                throw new com.officechat.office_chat_backend.common.ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "Could not read the file. Please try again.");
+            }
+            java.util.List<org.springframework.http.HttpRange> ranges;
+            try {
+                ranges = org.springframework.http.HttpRange.parseRanges(range);
+                if (ranges.size() == 1 && ranges.get(0).getRangeStart(length) >= length) {
+                    throw new IllegalArgumentException("Range starts past the end");
+                }
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes */" + length).build();
+            }
+            if (ranges.size() == 1) {
+                long start = ranges.get(0).getRangeStart(length);
+                long end = ranges.get(0).getRangeEnd(length);
+                try {
+                    body = new org.springframework.core.io.InputStreamResource(ranged.openRange(start, end));
+                } catch (java.io.IOException e) {
+                    throw new com.officechat.office_chat_backend.common.ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "Could not read the file. Please try again.");
+                }
+                status = org.springframework.http.HttpStatus.PARTIAL_CONTENT;
+                contentRange = "bytes " + start + "-" + end + "/" + length;
+                partLength = end - start + 1;
+            }
+        }
+
+        var response = ResponseEntity.status(status)
                 .contentType(inline ? mediaType : MediaType.APPLICATION_OCTET_STREAM)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 // A file never changes once uploaded: the browser may keep it for the link's week.
@@ -77,6 +115,9 @@ public class FileController {
         if (!"application/pdf".equals(baseType)) {
             response = response.header("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
         }
-        return response.body(resource);
+        if (contentRange != null) {
+            response = response.header(HttpHeaders.CONTENT_RANGE, contentRange).contentLength(partLength);
+        }
+        return response.body(body);
     }
 }
