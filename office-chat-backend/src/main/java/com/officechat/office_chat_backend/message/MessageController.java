@@ -25,8 +25,10 @@ public class MessageController {
     public void sendMessage(@Payload MessageRequest request, Authentication authentication) {
         User sender = (User) authentication.getPrincipal();
 
+        if (messageService.findAlreadySent(sender, request.clientId()).isPresent()) return; // a retry
         MessageResponse response = messageService.send(
-                request.conversationId(), sender, request.content(), request.type(), request.attachmentId()
+                request.conversationId(), sender, request.content(), request.type(), request.attachmentId(),
+                null, request.clientId()
         );
 
         broadcaster.broadcastNew(response);

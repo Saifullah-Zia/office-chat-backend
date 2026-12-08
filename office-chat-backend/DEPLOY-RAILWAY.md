@@ -20,3 +20,37 @@ To restore: download a `.dump` from Cloudflare (R2 > bucket > object > Download)
 
 using the Postgres service's public connection details from Railway (Postgres > Variables / Connect). Practise it
 on a local database first: `createdb test_restore` then the same command with `-h localhost -d test_restore`.
+
+**Check it any time:** Admin Panel → Backups → *Check latest backup*. The server downloads the newest backup and
+reads it with `pg_restore --list` (what a restore uses), so a cut-off or damaged file shows up red. The live
+database isn't touched.
+
+**Monthly restore drill (10 minutes, first Monday of the month).** A backup you have never restored is a guess:
+
+1. Download yesterday's `daily/....dump` from Cloudflare R2.
+2. `createdb -h localhost -U postgres drill`
+3. `pg_restore --no-owner --no-acl -h localhost -U postgres -d drill office-chat-YYYY-MM-DD.dump`
+4. `psql -h localhost -U postgres -d drill -c "select count(*) from messages"`. The number should be close to
+   the live app's.
+5. `dropdb -h localhost -U postgres drill`
+
+## Database changes (Flyway)
+
+The schema lives in `src/main/resources/db/migration`. On startup Flyway runs any new `V<n>__name.sql` file once,
+in order, and records it in the `flyway_schema_history` table. Hibernate then only *checks* that the entities
+match (`ddl-auto=validate`); if they don't, the new version refuses to start, the health check fails, and Railway
+keeps the old version running. The log names the missing column.
+
+To change the schema: add the next file, for example `V3__add_user_timezone.sql` with the `ALTER TABLE`, together
+with the entity change. Never edit a file that has already run (Flyway would refuse to start because the checksum
+changed). `V1__baseline.sql` is the schema as it was when Flyway was added. Databases that already existed were
+marked as V1 without running it.
+
+## Error alerts and uptime
+
+- **Sentry** (free): create a project for *Java / Spring Boot* and one for *JavaScript / Browser*. Put the first
+  DSN in Railway → office-chat-backend → Variables as `SENTRY_DSN`, and the second in Vercel → Settings →
+  Environment Variables as `NEXT_PUBLIC_SENTRY_DSN` (then redeploy Vercel, since it's read at build time). Crashes,
+  server errors and every `log.error` (including a failed backup) are emailed to you. Message text is never sent.
+- **UptimeRobot** (free): an *HTTPS* monitor on `https://<backend-domain>/api/health` every 5 minutes. That URL
+  also checks the database, so you're emailed if either is down.

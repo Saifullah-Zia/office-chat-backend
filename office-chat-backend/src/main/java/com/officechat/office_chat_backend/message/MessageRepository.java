@@ -49,6 +49,8 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     Optional<Message> findTopByConversationIdOrderByCreatedAtDesc(Long conversationId);
 
+    Optional<Message> findBySenderIdAndClientId(Long senderId, String clientId);
+
     long countByConversationIdAndCreatedAtAfter(Long conversationId, Instant after);
 
     /** The newest message of each given conversation (ids are assigned in send order). */

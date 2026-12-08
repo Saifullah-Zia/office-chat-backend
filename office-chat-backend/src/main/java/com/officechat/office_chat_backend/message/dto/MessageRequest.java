@@ -9,5 +9,6 @@ public record MessageRequest(
         String content,        // no longer @NotBlank — a file message can have empty text
         MessageType type,      // optional, inferred if null
         Long attachmentId,      // optional: set when this message carries a file
-        Boolean dlpConfirmed    // "send anyway" after a data-loss-prevention warning
+        Boolean dlpConfirmed,   // "send anyway" after a data-loss-prevention warning
+        String clientId         // optional: the app's own id for this message, makes retries safe
 ) {}

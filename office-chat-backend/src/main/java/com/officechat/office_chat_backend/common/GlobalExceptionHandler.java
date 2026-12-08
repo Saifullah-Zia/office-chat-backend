@@ -26,6 +26,19 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.UNAUTHORIZED, "Invalid email or password");
     }
 
+    /** Signing in to an account an admin turned off: say so (it used to come back as a server error). */
+    @ExceptionHandler({org.springframework.security.authentication.DisabledException.class,
+            org.springframework.security.authentication.LockedException.class})
+    public ResponseEntity<Map<String, Object>> handleDisabled(Exception ex) {
+        return build(HttpStatus.FORBIDDEN, "This account has been turned off. Please contact your admin.");
+    }
+
+    /** Signed in but not allowed (e.g. an employee opening an admin page): 403, not a 500 or an error alert. */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(Exception ex) {
+        return build(HttpStatus.FORBIDDEN, "You don't have permission to do that.");
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> fieldErrors = new HashMap<>();

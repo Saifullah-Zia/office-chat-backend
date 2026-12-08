@@ -182,9 +182,13 @@ public class ConversationController {
             @PathVariable("id") Long conversationId,
             @RequestBody com.officechat.office_chat_backend.message.dto.MessageRequest request
     ) {
+        // A retry of a message that was already saved (its reply got lost): hand back that copy.
+        var alreadySent = messageService.findAlreadySent(currentUser, request.clientId());
+        if (alreadySent.isPresent()) return alreadySent.get();
         dlpService.warnUnlessConfirmed(request.content(), request.dlpConfirmed(), currentUser.getId(), conversationId);
         MessageResponse response = messageService.send(
-                conversationId, currentUser, request.content(), request.type(), request.attachmentId()
+                conversationId, currentUser, request.content(), request.type(), request.attachmentId(),
+                null, request.clientId()
         );
         broadcaster.broadcastNew(response);
         return response;

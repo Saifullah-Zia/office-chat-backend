@@ -66,6 +66,14 @@ public class Message {
     @Column(name = "thread_root_id")
     private Long threadRootId;
 
+    /**
+     * Random id the sender's app gave this message before sending it. A retry after a lost
+     * connection carries the same id, so the server returns the first copy instead of saving a
+     * second one. Unique per sender (V2 migration); null for messages that don't send one.
+     */
+    @Column(name = "client_id", length = 64)
+    private String clientId;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();

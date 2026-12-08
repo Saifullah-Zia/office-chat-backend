@@ -100,6 +100,33 @@ public class MessageService {
     @Transactional
     public MessageResponse send(Long conversationId, User sender, String content, MessageType type,
                                 Long attachmentId, Long threadRootId) {
+        return send(conversationId, sender, content, type, attachmentId, threadRootId, null);
+    }
+
+    /**
+     * The copy this sender already saved under this client id, if any: a retry of a send whose
+     * reply was lost. Ids that aren't well-formed are ignored (treated as "no id").
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<MessageResponse> findAlreadySent(User sender, String clientId) {
+        if (!isValidClientId(clientId)) return java.util.Optional.empty();
+        return messageRepository.findBySenderIdAndClientId(sender.getId(), clientId)
+                .map(m -> getSingleMessageResponse(m, sender.getId()));
+    }
+
+    static boolean isValidClientId(String clientId) {
+        return clientId != null && clientId.matches("[A-Za-z0-9_-]{8,64}");
+    }
+
+    /** @param clientId the sender app's id for this message; a repeat returns the first copy. */
+    @Transactional
+    public MessageResponse send(Long conversationId, User sender, String content, MessageType type,
+                                Long attachmentId, Long threadRootId, String clientId) {
+        if (!isValidClientId(clientId)) clientId = null;
+        if (clientId != null) {
+            var existing = messageRepository.findBySenderIdAndClientId(sender.getId(), clientId);
+            if (existing.isPresent()) return getSingleMessageResponse(existing.get(), sender.getId());
+        }
         if (threadRootId != null) {
             Message root = messageRepository.findById(threadRootId)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Thread not found"));
@@ -143,6 +170,7 @@ public class MessageService {
                 .content(content != null ? content : "")
                 .type(resolveType(type, attachment))
                 .threadRootId(threadRootId)
+                .clientId(clientId)
                 .build();
 
         message = messageRepository.save(message);

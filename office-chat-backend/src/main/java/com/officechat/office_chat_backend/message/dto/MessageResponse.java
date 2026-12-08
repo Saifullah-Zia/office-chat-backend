@@ -31,13 +31,14 @@ public record MessageResponse(
         boolean forwarded,
         Long threadRootId,          // set on thread replies
         long threadReplyCount,      // set on thread roots
-        Instant threadLastReplyAt   // set on thread roots
+        Instant threadLastReplyAt,  // set on thread roots
+        String clientId             // the sender app's id for it (lets the sender match its "sending…" copy)
 ) {
     /** Copy with thread statistics filled in (for root messages). */
     public MessageResponse withThreadStats(long replyCount, Instant lastReplyAt) {
         return new MessageResponse(id, conversationId, senderId, senderName, content, type, createdAt, editedAt,
                 edited, deleted, attachments, reactions, reactionDetails, poll, read, delivered, pinned, forwarded,
-                threadRootId, replyCount, lastReplyAt);
+                threadRootId, replyCount, lastReplyAt, clientId);
     }
 
     public static MessageResponse from(Message message, List<AttachmentResponse> attachments) {
@@ -82,7 +83,8 @@ public record MessageResponse(
                 message.isForwardedMessage(),
                 message.getThreadRootId(),
                 0L,
-                null
+                null,
+                message.getClientId()
         );
     }
 }

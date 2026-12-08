@@ -73,6 +73,25 @@ public class R2Storage {
     public boolean enabled() {
         return client != null;
     }
+
+    /** One stored object (for listings). */
+    public record ObjectInfo(String key, long size, java.time.Instant lastModified) {}
+
+    /** Everything in another bucket under a prefix (e.g. the backups in "daily/"). */
+    public java.util.List<ObjectInfo> list(String otherBucket, String prefix) {
+        java.util.List<ObjectInfo> out = new java.util.ArrayList<>();
+        client.listObjectsV2Paginator(b -> b.bucket(otherBucket.trim()).prefix(prefix))
+                .contents()
+                .forEach(o -> out.add(new ObjectInfo(o.key(), o.size() == null ? 0 : o.size(), o.lastModified())));
+        return out;
+    }
+
+    /** Copy an object from another bucket to a local file (overwrites it). */
+    public void download(String otherBucket, String key, Path to) throws IOException {
+        try (InputStream in = client.getObject(b -> b.bucket(otherBucket.trim()).key(key))) {
+            Files.copy(in, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
     public void put(String key, InputStream in, long size, String contentType) {
         client.putObject(b -> b.bucket(bucket).key(key)
                         .contentType(blank(contentType) ? "application/octet-stream" : contentType),
