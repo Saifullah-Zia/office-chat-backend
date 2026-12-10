@@ -298,6 +298,23 @@ public class ConversationService {
                 .toList();
     }
 
+    /**
+     * When each member last read the chat, so the app can show "seen by N" on every message without
+     * a request per message. Same information the per-message receipts already give any member.
+     */
+    @Transactional(readOnly = true)
+    public List<java.util.Map<String, Object>> getReadState(Long conversationId, Long requesterId) {
+        assertMember(conversationId, requesterId);
+        return memberRepository.findByConversationId(conversationId).stream()
+                .map(m -> {
+                    java.util.Map<String, Object> row = new java.util.HashMap<>();
+                    row.put("userId", m.getUser().getId());
+                    row.put("lastReadAt", m.getLastReadAt());
+                    return row;
+                })
+                .toList();
+    }
+
     /** All member user emails, for per-user STOMP notifications. Transactional: also called from schedulers. */
     @Transactional(readOnly = true)
     public List<String> getMemberEmails(Long conversationId) {

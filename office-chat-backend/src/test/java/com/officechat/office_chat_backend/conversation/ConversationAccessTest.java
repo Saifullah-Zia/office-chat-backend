@@ -67,6 +67,22 @@ class ConversationAccessTest extends IntegrationTestBase {
     }
 
     @Test
+    void readStateShowsWhenEachMemberLastRead() throws Exception {
+        postJson("/api/conversations/" + chatId + "/messages", aliceToken, send("did you see this", null)).andExpect(status().isOk());
+        postJson("/api/conversations/" + chatId + "/read", bobToken, "{}").andExpect(status().isOk());
+        String body = getAs("/api/conversations/" + chatId + "/read-state", aliceToken)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(body.contains("lastReadAt"), body);
+        assertEquals(2, body.split("\"userId\"").length - 1, "one row per member: " + body);
+    }
+
+    @Test
+    void outsiderCannotSeeReadState() throws Exception {
+        int s = getAs("/api/conversations/" + chatId + "/read-state", eveToken).andReturn().getResponse().getStatus();
+        assertTrue(s == 403 || s == 404, "an outsider got " + s);
+    }
+
+    @Test
     void outsiderDoesNotSeeTheChatInTheirList() throws Exception {
         String list = getAs("/api/conversations", eveToken).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertFalse(list.contains("\"id\":" + chatId + ","));

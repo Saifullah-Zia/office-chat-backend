@@ -143,6 +143,14 @@ public class ConversationController {
         return conversationService.getReadReceipts(conversationId, messageId, currentUser.getId());
     }
 
+    @GetMapping("/{id}/read-state")
+    public List<java.util.Map<String, Object>> readState(
+            @AuthenticationPrincipal User currentUser,
+            @PathVariable("id") Long conversationId
+    ) {
+        return conversationService.getReadState(conversationId, currentUser.getId());
+    }
+
     @GetMapping
     public List<ConversationResponse> getMyConversations(@AuthenticationPrincipal User currentUser) {
         return conversationService.getUserConversations(currentUser.getId());
